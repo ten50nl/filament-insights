@@ -83,12 +83,14 @@ a2ensite -q "$domain" >/dev/null
 apache2ctl configtest
 systemctl reload apache2
 
+install -o root -g root -m 700 "$here/umami-dbdump" /usr/local/sbin/umami-dbdump
 cat > /etc/systemd/system/umami-dbdump.service <<'UNIT'
 [Unit]
 Description=Dump the Umami database for the nightly restic backup
+OnFailure=ten50-alert@%n.service
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'install -d -m 700 /var/backups/ten50/db && docker exec umami-db pg_dump -U umami -d umami | gzip -6 > /var/backups/ten50/db/umami.sql.gz.tmp && mv /var/backups/ten50/db/umami.sql.gz.tmp /var/backups/ten50/db/umami.sql.gz'
+ExecStart=/usr/local/sbin/umami-dbdump
 UNIT
 cat > /etc/systemd/system/umami-dbdump.timer <<'UNIT'
 [Unit]

@@ -1,0 +1,23 @@
+#!/bin/bash
+# Dumps the Umami database for the nightly restic backup. Installed as /usr/local/sbin/umami-dbdump by install.sh,
+# runs from umami-dbdump.timer. The last good dump is only replaced by a complete new one; any failure exits non-zero,
+# which triggers ten50-alert.
+# Usage: umami-dbdump [target file]
+set -euo pipefail
+target=${1:-/var/backups/ten50/db/umami.sql.gz}
+container=${UMAMI_DB_CONTAINER:-umami-db}
+tmp="$target.tmp"
+umask 077
+trap 'rm -f "$tmp"' EXIT
+[ -d "$(dirname "$target")" ] || install -d -m 700 "$(dirname "$target")"
+
+docker exec "$container" pg_dump -U umami -d umami | gzip -6 > "$tmp"
+
+end=$(gunzip -c "$tmp" | tail -n 10)
+if [[ $end != *"-- PostgreSQL database dump complete"* ]]; then
+    echo "umami-dbdump: the dump is incomplete, keeping the previous $target" >&2
+    exit 1
+fi
+
+mv -f "$tmp" "$target"
+echo "umami-dbdump: $target $(stat -c %s "$target") bytes"
